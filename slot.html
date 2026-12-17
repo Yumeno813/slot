@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>無限パチスロ</title>
+<meta name="claude:search" content="3つのリールを自分で止めるパチスロ風ミニゲーム。レバーを叩いて回し、ストップボタンで1つずつ止めて7やBARを狙う。コインが無くなっても自動で補充されるので無料で無限に遊べる。スロットマシン、目押しゲームに似ています。">
+<style>
+:root{--bg:#1a0f2e;--panel:#2b1850;--gold:#ffd54a;--red:#e53950;--text:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Hiragino Sans",sans-serif}
+body{max-width:480px;margin:0 auto;padding:16px;text-align:center}
+h1{margin:4px 0 10px;color:var(--gold);font-size:24px;letter-spacing:2px}
+.info{display:flex;justify-content:space-between;background:var(--panel);border-radius:12px;padding:10px 16px;margin-bottom:12px;font-size:15px}
+.info b{color:var(--gold);font-size:20px}
+.machine{background:linear-gradient(#4a2a8a,#2b1850);border:4px solid var(--gold);border-radius:18px;padding:14px}
+.reels{display:flex;gap:6px;background:#000;padding:8px;border-radius:10px;position:relative}
+.reel{flex:1;background:#fff;border-radius:6px;overflow:hidden}
+.cell{height:64px;display:flex;align-items:center;justify-content:center;font-size:38px;font-weight:900;color:#222;border-bottom:1px solid #ddd}
+.cell:nth-child(2){background:#fff7cc}
+.cell.r7{color:var(--red)}.cell.bar{font-size:22px;background:#222;color:#fff}
+.line{position:absolute;left:8px;right:8px;top:50%;height:3px;background:var(--red);opacity:.8;transform:translateY(-50%);pointer-events:none}
+.btns{display:flex;gap:8px;margin-top:12px}
+.stop{flex:1;padding:16px 0;font-size:16px;font-weight:700;border:0;border-radius:10px;background:#3aa655;color:#fff}
+.stop:disabled{background:#444;color:#999}
+.lever{width:100%;margin-top:10px;padding:16px;font-size:20px;font-weight:800;border:0;border-radius:12px;background:var(--red);color:#fff}
+.lever:disabled{background:#555;color:#aaa}
+#msg{min-height:32px;margin-top:12px;font-size:20px;font-weight:800;color:var(--gold)}
+.table{margin-top:14px;font-size:13px;color:#cbb;line-height:1.7}
+@keyframes flash{50%{background:var(--gold)}}
+.win .reels{animation:flash .3s 4}
+</style>
+</head>
+<body>
+<h1>🎰 無限パチスロ</h1>
+<div class="info"><div>コイン <b id="coin">100</b></div><div>BET <b>3</b></div><div>最高 <b id="best">100</b></div></div>
+<div class="machine" id="machine">
+  <div class="reels"><div class="reel" id="r0"></div><div class="reel" id="r1"></div><div class="reel" id="r2"></div><div class="line"></div></div>
+  <button class="lever" id="lever">レバーON(3枚)</button>
+  
+</div>
+<div id="msg">レバーを叩いてスタート!</div>
+<div class="table">7 7 7 = 100枚 / 星座そろい = 20枚<br>左2つがそろう = 2枚<br>コインが尽きても自動で補充されます</div>
+<script>
+const S=["7","🐑","🐂","👬","🦀","🦁","👧","⚖️","🦂","🏹","🐐","🏺","🐟"];
+const PAY={"7":100};
+const BET=3;
+let coin=100,best=100,pos=[0,0,0],spinning=[false,false,false],timers=[],busy=false;
+const $=id=>document.getElementById(id);
+function cell(s){return '<div class="cell '+(s==="7"?"r7":s==="BAR"?"bar":"")+'">'+s+'</div>'}
+function draw(i){const n=S.length,p=pos[i];$("r"+i).innerHTML=cell(S[(p+n-1)%n])+cell(S[p])+cell(S[(p+1)%n])}
+function show(){$("coin").textContent=coin;best=Math.max(best,coin);$("best").textContent=best}
+function start(){
+  if(busy)return;
+  if(coin<BET){coin=100;$("msg").textContent="コインを100枚補充しました!"}
+  coin-=BET;show();busy=true;
+  $("machine").parentElement.classList.remove("win");
+  $("lever").textContent="STOP 1/3";
+  if(coin>=0)$("msg").textContent="ボタンを押すたびに左から止まるよ!";
+  for(let i=0;i<3;i++){
+    spinning[i]=true;
+    pos[i]=Math.floor(Math.random()*S.length);
+    timers[i]=setInterval(()=>{pos[i]=(pos[i]+1)%S.length;draw(i)},60+i*10);
+  }
+}
+function stop(i){
+  if(!spinning[i])return;
+  clearInterval(timers[i]);spinning[i]=false;$("lever").textContent="STOP "+(4-spinning.filter(x=>x).length)+"/3";
+  if(!spinning.some(x=>x))judge();
+}
+function press(){if(!busy){start();return}const i=spinning.indexOf(true);if(i>=0)stop(i)}
+function judge(){
+  const c=pos.map(p=>S[p]);let win=0,text="はずれ…もう一回!";
+  if(c[0]===c[1]&&c[1]===c[2]){win=PAY[c[0]]||20;text=c[0]==="7"?"🎉 777 大当たり!! +"+win:"当たり! +"+win}
+  else if(c[0]===c[1]){win=2;text="リーチ目! +2"}
+  coin+=win;show();
+  if(win)document.body.classList.add("win");
+  else document.body.classList.remove("win");
+  $("msg").textContent=text;
+  busy=false;$("lever").textContent="レバーON(3枚)";
+  if(win)setTimeout(()=>document.body.classList.remove("win"),1300);
+}
+$("lever").onclick=press;
+for(let i=0;i<3;i++)draw(i);
+document.addEventListener("keydown",e=>{if(e.code==="Space"){e.preventDefault();press()}});
+show();
+</script>
+</body>
+</html>
